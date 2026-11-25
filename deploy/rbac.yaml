@@ -45,14 +45,14 @@ subjects:
     name: pr-analyzer
     namespace: change-first
 ---
-# Targeted Secret read — allows pr-analyzer to read its own MSA token Secret
-# in each cluster's namespace on the hub. resourceNames scopes it to exactly
-# the pr-analyzer secret created by the ManagedServiceAccount addon.
+# Allows pr-analyzer to read its own MSA token Secret in any managed cluster's
+# hub namespace. Using ClusterRole avoids hardcoding managed cluster names —
+# new clusters work automatically. resourceNames scopes it to exactly the
+# pr-analyzer secret created by the ManagedServiceAccount addon.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
   name: pr-analyzer-token-reader
-  namespace: dsf-mc
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
@@ -60,63 +60,12 @@ rules:
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
+kind: ClusterRoleBinding
 metadata:
   name: pr-analyzer-token-reader
-  namespace: dsf-mc
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: pr-analyzer-token-reader
-subjects:
-  - kind: ServiceAccount
-    name: pr-analyzer
-    namespace: change-first
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: pr-analyzer-token-reader
-  namespace: dsf-mc-02
-rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    resourceNames: ["pr-analyzer"]
-    verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: pr-analyzer-token-reader
-  namespace: dsf-mc-02
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: pr-analyzer-token-reader
-subjects:
-  - kind: ServiceAccount
-    name: pr-analyzer
-    namespace: change-first
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: pr-analyzer-token-reader
-  namespace: subbarao-hub
-rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    resourceNames: ["pr-analyzer"]
-    verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: pr-analyzer-token-reader
-  namespace: subbarao-hub
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
+  kind: ClusterRole
   name: pr-analyzer-token-reader
 subjects:
   - kind: ServiceAccount

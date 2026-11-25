@@ -1,0 +1,18 @@
+# OCP compatibility overrides for OpenShell 0.1.10
+#
+# OCP's restricted-v2 SCC requires UIDs/GIDs from the namespace-assigned range
+# (e.g. 1000850000-1000859999). The chart defaults (runAsUser: 1000, fsGroup: 1000)
+# are rejected. Nulling them out lets restricted-v2 assign values automatically.
+# seccompProfile: RuntimeDefault is allowed by restricted-v2.
+
+podSecurityContext: null
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: null
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault

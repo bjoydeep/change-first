@@ -1,0 +1,73 @@
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: pr-analyzer
+  namespace: openshell
+spec:
+  podTemplate:
+    metadata:
+      labels:
+        app: pr-analyzer
+    spec:
+      serviceAccountName: pr-analyzer
+      containers:
+        - name: pr-analyzer
+          image: quay.io/bjoydeep/pr-analyzer:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: pr-analyzer-secret
+            - configMapRef:
+                name: pr-analyzer-config
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pr-analyzer
+  namespace: openshell
+  labels:
+    app: pr-analyzer
+spec:
+  selector:
+    app: pr-analyzer
+  ports:
+    - port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: pr-analyzer
+  namespace: openshell
+  labels:
+    app: pr-analyzer
+spec:
+  to:
+    kind: Service
+    name: pr-analyzer
+  port:
+    targetPort: 8080
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

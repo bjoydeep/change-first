@@ -7,5 +7,6 @@ __pycache__/
 dist/
 .pytest_cache/
 deploy/secret.yaml
+deploy/secret-openshell.yaml
 .claude/
 design.md

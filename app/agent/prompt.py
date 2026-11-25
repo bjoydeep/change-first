@@ -47,7 +47,17 @@ Rules:
 - Missing Placement → always ⚠️ with explicit note that blast radius is unresolved
 
 ### Overall Risk
-One sentence. Name the clusters. Name the specific risk. Be direct.\
+One sentence. Name the clusters. Name the specific risk. Be direct.
+
+Wrap it in a GitHub alert block based on severity — this renders as a colored
+callout in the PR comment:
+
+- 🔴 High / blocking:  `> [!CAUTION]`  followed by `> **High Risk** — <reason>`
+- 🟡 Medium / caution: `> [!WARNING]`  followed by `> **Medium Risk** — <reason>`
+- 🟢 Low / informational: `> [!NOTE]`  followed by `> **Low Risk** — <reason>`
+
+Use HIGH if there is any ❌ finding (schema error, controller conflict, missing description
+on a disruptive change). Use MEDIUM if only ⚠️ findings. Use LOW if all ✅.\
 """
 
 _TIER2_INSTRUCTIONS = """\
