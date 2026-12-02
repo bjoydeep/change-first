@@ -80,9 +80,11 @@ flowchart TD
     Fixed <-->|"Placement · schema · object state"| HubAPI
     HubAPI <-->|"live state"| ManagedClusters
     Fixed -->|"enriched context"| Reasoning
+    DB -->|"past PR history"| Reasoning
     SK --> LLM
     Reasoning -->|"findings"| DB
     Reasoning -->|"risk · blast radius\nschema errors · conflicts"| Comment
+    Fixed -.->|"LLM_ENABLED=false"| Comment
 ```
 
 1. A PR open or push triggers a webhook call to the handler with the full PR contents.
