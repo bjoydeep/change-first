@@ -3,7 +3,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: pr-analyzer
-  namespace: change-first
+  namespace: openshell
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -43,7 +43,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: pr-analyzer
-    namespace: change-first
+    namespace: openshell
 ---
 # Allows pr-analyzer to read its own MSA token Secret in any managed cluster's
 # hub namespace. Using ClusterRole avoids hardcoding managed cluster names —
@@ -70,7 +70,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: pr-analyzer
-    namespace: change-first
+    namespace: openshell
 ---
 # ACM Search enforces the requesting SA's RBAC when returning results.
 # Binding 'view' gives read access to core resources across the hub so
@@ -86,4 +86,4 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: pr-analyzer
-    namespace: change-first
+    namespace: openshell

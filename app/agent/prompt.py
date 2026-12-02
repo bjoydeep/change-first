@@ -1,6 +1,10 @@
+from pathlib import Path
+
 from app.agent.acm_context import get_context_for_pillars
 from app.github.models import PRContext
 from app.skills.classifier.base import PRType
+
+_SKILL_PATH = Path("/skills/pr-analyzer.md")
 
 
 _BASE_SYSTEM = """\
@@ -97,8 +101,11 @@ Live cluster tools are not enabled. Run static analysis only:
 
 
 def build_system_prompt(pr_types: list[PRType] | None = None, tier2_enabled: bool = False) -> str:
-    prompt = _BASE_SYSTEM
-    prompt += _TIER2_INSTRUCTIONS if tier2_enabled else _TIER1_ONLY_INSTRUCTIONS
+    if _SKILL_PATH.exists():
+        prompt = _SKILL_PATH.read_text()
+    else:
+        prompt = _BASE_SYSTEM
+        prompt += _TIER2_INSTRUCTIONS if tier2_enabled else _TIER1_ONLY_INSTRUCTIONS
 
     if pr_types:
         pillars = list({t.pillar for t in pr_types})
@@ -115,6 +122,7 @@ def build_user_prompt(
     blast_radius: str | None = None,
     schema_report: str = "",
     relationship_report: str = "",
+    history: str = "",
 ) -> str:
     type_summary = ""
     if pr_types:
@@ -133,6 +141,7 @@ def build_user_prompt(
 
     schema_section       = f"{schema_report}\n\n" if schema_report else ""
     relationship_section = f"{relationship_report}\n\n" if relationship_report else ""
+    history_section      = f"{history}\n\n" if history else ""
 
     return (
         f"**Repository:** {ctx.repo_full_name}\n"
@@ -144,6 +153,7 @@ def build_user_prompt(
         f"{blast_radius_line}"
         f"{schema_section}"
         f"{relationship_section}"
+        f"{history_section}"
         f"**Description:**\n{ctx.body or '(none)'}\n\n"
         f"**Diff:**\n```diff\n{ctx.diff[:8000]}\n```"
     )

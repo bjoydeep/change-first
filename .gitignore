@@ -10,3 +10,5 @@ deploy/secret.yaml
 deploy/secret-openshell.yaml
 .claude/
 design.md
+causal.md
+.vscode/

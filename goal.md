@@ -1,5 +1,32 @@
 # Goal of this repo
 
+## Why This Exists
+
+**The goal: Scalable Stability.** Keep the fleet stable while it grows, without growing the
+team. A change must not take down the fleet.
+
+**The root cause: change.** Change is the biggest source of instability. A misconfigured
+policy landing on 50 clusters is not a cluster problem — it is a change problem that escaped
+pre-merge review.
+
+**The toil today**: before merging a config PR, an engineer must manually check which clusters
+are in scope, verify the apiVersion is correct for this hub, and confirm no other controller
+already manages that object etc. This is dashboard context-switching and tribal knowledge. It does
+not scale. Growing the fleet 10x must not grow operations headcount at the same rate.
+
+**The approach: progressive autonomy.** AI analysis at PR time removes the manual pre-flight
+check without removing human judgment. The engineer reads the analysis, decides, clicks merge.
+AI grows the team's reach without growing the team.
+
+**The platform: change intelligence.** change-first is Phase 1 — pre-merge risk analysis.
+change-sentinel (Phase 2) closes the loop post-deploy: detect anomalies, correlate them back
+to the change that caused them, learn from every outcome. Together they address the full
+change lifecycle — catch it before merge, correlate it after deploy.
+
+> **This repo is Phase 1 only.** See [change-sentinel](https://github.com/bjoydeep/change-sentinel) for Phase 2.
+
+---
+
 ## How It Works — Conceptual Overview
 
 ```mermaid
@@ -7,42 +34,70 @@ flowchart TD
     User("👤 Platform Engineer")
     PR("🔀 Pull Request\nGitHub")
 
-    subgraph Hub["ACM Hub Cluster"]
-        Agent("pr-analyzer\nAgent Pod")
-
-        subgraph Det["Deterministic Layer\n(same input → same output)"]
-            BR("Blast Radius\nWhich clusters are targeted?")
-            SV("Schema Validation\nCorrect apiVersion, fields?")
-            RC("Relationship Checks\nExisting controller conflicts?")
-        end
-
-        subgraph LLMLayer["AI Reasoning Layer"]
-            LLM("LLM\nPayload risk · synthesis · explanation")
-        end
-
-        HubAPI("Hub k8s API\n+ cluster-proxy")
+    subgraph Hub["Hub Cluster"]
+        SkillCM("📄 Skill ConfigMap\nuser-editable instructions")
+        Agent("pr-analyzer\nAgent")
+        DB[("SQLite DB\nPR history · cluster state cache")]
+        LLM("LLM")
     end
 
-    ManagedClusters("🖥️  Managed Clusters\ndsf-mc · dsf-mc-02 · ...")
-
     User -->|"opens / amends PR"| PR
-    PR -->|"webhook on every push"| Agent
-    Agent --> Det
-    Det --> HubAPI
-    HubAPI -->|"Placement resolution\nobject state · managedFields"| ManagedClusters
+    PR -->|"webhook"| Agent
+    SkillCM -->|"instructions"| Agent
     Agent <-->|"reasoning"| LLM
+    Agent <-->|"read history · write findings"| DB
     Agent -->|"PR comment:\nblast radius · schema errors\nconflicts · payload risk"| PR
     PR -->|"reads analysis"| User
-    User -->|"amend PR or ignore"| PR
+    User -->|"amend or merge"| PR
 ```
 
-> **Re-runs on every PR update. Bypassed on merge — a separate agent picks up post-deploy.**
+> Re-runs on every PR update. Bypassed on merge — change-sentinel picks up post-deploy.
 
-1. When a user makes a change to their repo and tries to push/merge a PR, the software that we create here needs to be called. 
-1. Once this code (Github handler) is called - its passed the full contents of the PR.
-1. The code will call an AI agent with the contents to do some analysis. See AI Agent Analysis section below.
-1. Once AI agent gives results of the analysis back to the Git handler, it pushes it back to the PR for the user to take action.
-1. This is the minimal loop. The user, after reading the analysis, may once again invoke the handler by `@` etc — those interactive flows are not yet fully designed.
+```mermaid
+flowchart TD
+    Diff("PR diff + metadata")
+
+    subgraph Fixed["Fixed Pipeline — always runs, every PR"]
+        CL("classify(diff)\n→ pr_types")
+        BR("parse_placement + resolve_clusters\n→ blast_radius + cluster list")
+        SV("validate_schemas\n→ schema_report")
+        RC("check_relationships_pre_agent\n→ relationship_report")
+    end
+
+    HubAPI("Hub k8s API\n+ cluster-proxy")
+    ManagedClusters("🖥️  Managed Clusters")
+
+    subgraph Reasoning["AI Reasoning — adaptive"]
+        SK("reads skill instructions")
+        LLM("LLM reasons over enriched context\ncalls tools as needed")
+    end
+
+    DB[("SQLite DB")]
+    Comment("PR comment")
+
+    Diff --> Fixed
+    CL --> BR --> SV --> RC
+    Fixed <-->|"Placement · schema · object state"| HubAPI
+    HubAPI <-->|"live state"| ManagedClusters
+    Fixed -->|"enriched context"| Reasoning
+    SK --> LLM
+    Reasoning -->|"findings"| DB
+    Reasoning -->|"risk · blast radius\nschema errors · conflicts"| Comment
+```
+
+1. A PR open or push triggers a webhook call to the handler with the full PR contents.
+1. The agent reads past PR history from the DB to enrich its context, then runs analysis.
+1. Findings are written back to the DB and posted as a PR comment for the engineer to act on.
+1. This is the minimal loop — it re-runs automatically on every push to the branch.
+
+The engineer may also trigger an on-demand re-analysis by mentioning the bot in a PR comment
+(`@pr-analyzer re-check`). This requires listening for `issue_comment` webhook events in
+addition to `pull_request` events — not yet designed.
+
+**Graceful degradation.** If the LLM is unreachable, the system falls back to deterministic
+findings only — blast radius, schema errors, and relationship conflicts are still posted as a
+PR comment. No silent failure. Set `LLM_ENABLED=false` in the ConfigMap to intentionally run
+in this mode (provider maintenance windows, cost control, air-gapped environments).
 
 ## Scope Boundary
 
@@ -52,7 +107,7 @@ flowchart TD
 ## Github Handler
 
 - **Platform**: GitHub only (GitLab is out of scope for now).
-- Runs as a container in Red Hat ACM hub.
+- Runs as a container in the hub cluster.
 - Listens for GitHub webhook events on open PRs (all pre-merge activity).
 - Calls the AI agent with PR contents and posts the analysis back as a PR comment.
 
@@ -84,4 +139,7 @@ flowchart TD
 
 ## Layout
 
-These can all be a part of the same container. But keep in mind that there may be different ways of calling the AI system, or we may need to interface with other AI systems in the future. For a first pass, a single container keeps setup simple.
+Currently a single pod. The natural split is two pods: one for the webhook + fixed pipeline
+(stateful, owns the DB), one for the LLM agent (stateless, ephemeral, runs under OpenShell
+governance). The seam already exists in the code — `runner.py` is the boundary. Split when
+the OpenShell credential brokering and egress policy are worth the operational cost.

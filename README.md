@@ -1,6 +1,6 @@
 # PR Analyzer
 
-Listens for GitHub PR events and posts AI-driven analysis as a PR comment. Runs as a container in Red Hat ACM hub (OpenShift).
+Listens for GitHub PR events and posts AI-driven analysis as a PR comment. Runs as a container in the hub cluster (OpenShift).
 
 ## How it works
 
@@ -41,32 +41,96 @@ Fine-grained is preferred — it limits the token to specific repos and uses lea
 
 ## Setup
 
+Runs as a Sandbox workload in the `openshell` namespace under the
+[agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) operator and OpenShell
+gateway.
+
 ### 1. Build and push the image
 ```bash
-make build-push
+make build-push TAG=v0.3
 ```
 
-### 2. Deploy to OpenShift
+### 2. Install agent-sandbox CRD
 ```bash
-oc apply -f deploy/namespace.yaml
-cp deploy/secret.template deploy/secret.yaml
-# fill in real values in secret.yaml
-oc apply -f deploy/secret.yaml
-oc apply -f deploy/
+kubectl apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.12/sandbox-with-extensions.yaml
 ```
 
-### 3. Get the webhook URL
+### 3. Install OpenShell gateway
 ```bash
-oc get route pr-analyzer -n change-first
+kubectl create namespace openshell
+helm upgrade --install openshell oci://quay.io/ai-openshell/charts/openshell \
+  --version <version> --namespace openshell --values deploy/values-ocp.yaml
 ```
 
-### 4. Register the GitHub webhook
+### 4. Apply ConfigMap and Secret
+```bash
+# Edit deploy/configmap.yaml — set namespace: openshell
+oc apply -f deploy/configmap.yaml
+cp deploy/secret.template deploy/secret-openshell.yaml
+# fill in real values, set namespace: openshell
+oc apply -f deploy/secret-openshell.yaml
+```
+
+### 5. Apply RBAC
+```bash
+oc apply -f deploy/rbac.yaml
+```
+
+**Tier 2 only** — skip if `TIER2_ENABLED=false`. Generate the ManagedServiceAccount manifest
+for your fleet's cluster names, then apply:
+```bash
+./deploy/gen-managedserviceaccount.sh <cluster1> <cluster2> ... > deploy/managedserviceaccount.yaml
+oc apply -f deploy/managedserviceaccount.yaml
+```
+
+### 6. Deploy the Sandbox workload
+```bash
+oc apply -f deploy/pvc.yaml
+oc apply -f deploy/skills-configmap.yaml
+oc apply -f deploy/sandbox-pr-analyzer.yaml
+```
+
+### 7. Create the OCP Route and get the webhook URL
+```bash
+oc -n openshell create route passthrough openshell --service=openshell --port=8080
+echo "https://$(oc -n openshell get route openshell -o jsonpath='{.spec.host}')/webhook"
+```
+
+### 8. Register the GitHub webhook
 - Repo → Settings → Webhooks → Add webhook
-- **Payload URL**: `https://<route-host>/webhook`
+- **Payload URL**: URL from step 7
 - **Content type**: `application/json`
 - **Secret**: value you set as `GITHUB_WEBHOOK_SECRET`
-- **SSL verification**: Disable if your cluster uses a self-signed or internal CA (common on dev clusters). Enable only if the Route has a publicly trusted certificate.
+- **SSL verification**: Disable if your cluster uses a self-signed or internal CA (common on dev clusters).
 - **Events**: Pull requests only
+
+---
+
+## Updating an existing deployment
+
+For a new image version or config/skill changes:
+
+```bash
+# 1. Build and push new image
+make build-push TAG=<new-tag>
+
+# 2. Update image tag in deploy/sandbox-pr-analyzer.yaml, then apply
+oc apply -f deploy/pvc.yaml
+oc apply -f deploy/skills-configmap.yaml
+oc apply -f deploy/sandbox-pr-analyzer.yaml
+
+# 3. Force pod restart to pick up new spec
+oc -n openshell delete pod pr-analyzer
+
+# 4. Verify
+oc -n openshell get pod pr-analyzer
+oc -n openshell get pod pr-analyzer -o jsonpath='{.spec.containers[0].image}'
+```
+
+**Skill-only update** (no image rebuild needed — edit the ConfigMap, pod picks it up within ~60s):
+```bash
+oc -n openshell edit configmap pr-analyzer-skills
+```
 
 ---
 

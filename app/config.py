@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # Skills — "all" or comma-separated function names
     enabled_skills: str = "all"
 
+    # Master switch — set false to skip LLM entirely and return deterministic findings only.
+    # Useful for LLM provider maintenance, cost control, or air-gapped environments.
+    llm_enabled: bool = True
+
     # Tier 2 — live cluster tools (requires in-cluster ServiceAccount with ACM RBAC)
     # Defaults to false; set true when running on the ACM hub cluster
     tier2_enabled: bool = False

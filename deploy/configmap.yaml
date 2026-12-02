@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: pr-analyzer-config
-  namespace: change-first
+  namespace: openshell
   labels:
     app: pr-analyzer
 data:
@@ -10,6 +10,7 @@ data:
   MODEL_NAME: "gpt-4o"
   AGENT_MAX_TURNS: "10"
   ENABLED_SKILLS: "all"
+  LLM_ENABLED: "true"
   TIER2_ENABLED: "false"
   TIER2_LOG_LEVEL: "debug"
   LOG_LEVEL: "info"

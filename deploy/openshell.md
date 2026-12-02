@@ -412,19 +412,69 @@ secrets — but it is future work.
 
 ### Future architecture: two-pod split
 
-The agent has a natural seam — deterministic pre-computation and LLM inference are already
-separate in the code. Splitting into two pods resolves the shape mismatch with OpenShell and
-enables long-term learning state:
+The code has a natural seam — a fixed mandatory pipeline (always runs, same steps every PR)
+feeds into an adaptive LLM-directed investigation (the real analysis work). The split maps
+directly onto those two phases. It also resolves the shape mismatch with OpenShell and enables
+long-term learning state.
+
+The key correction to the intuitive framing: the split is NOT "deterministic vs LLM." The
+real work — live cluster tool calls, risk judgment, findings synthesis — happens inside the
+LLM loop in Pod 2. Pod 1 runs a mandatory pre-computation pipeline that gives Pod 2 a richer
+starting context.
 
 ```
-GitHub ──► Pod 1: Webhook + Deterministic                Pod 2: LLM Agent
-           - receive webhook                              - receive pre-computed context
-           - schema validation                            - call OpenAI (outbound only)
-           - blast radius, classifier                     - Tier 2 live cluster calls
-           - relationship checks                          - return structured analysis
-           - build prompt context         ◄──────────────
-           - POST result to GitHub PR                 shared state
-           - long-term memory / learning  ◄──────────────
+GitHub webhook
+      │
+      ▼
+┌──────────────────────────────────────────┐
+│  Pod 1 — Webhook + Pipeline              │
+│                                          │
+│  verify_signature()                      │
+│  fetch_diff() → PRContext                │
+│                                          │
+│  classify(diff)          → pr_types      │
+│  parse_placement(diff)                   │
+│  resolve_clusters()      → blast_radius  │
+│  get_cluster_names()     → clusters[]    │
+│  validate_schemas(diff)  → schema_report │
+│  check_relationships_    → relationship_ │
+│    pre_agent(diff,         report        │
+│    clusters)                             │
+│  build_user_prompt(...)  → context       │
+│                                          │
+│  POST context ───────────────────────────┼──►
+│                                          │   │
+│  ◄── final_output ───────────────────────┼───┘
+│                                          │
+│  post_comment() → GitHub PR              │
+│                                          │
+│  (future: long-term memory / learning)   │
+└──────────────────────────────────────────┘
+                                           │
+                POST context               │
+                                           ▼
+                          ┌────────────────────────────────┐
+                          │  Pod 2 — LLM Agent             │
+                          │  (under OpenShell governance)  │
+                          │                                │
+                          │  agent = Agent(                │
+                          │    instructions=system_prompt, │
+                          │    tools=skills)               │
+                          │                                │
+                          │  Runner.run(agent,             │
+                          │    input=context,              │
+                          │    max_turns=N)                │
+                          │                                │
+                          │  LLM decides adaptively:       │
+                          │  · check_object_ownership()    │
+                          │  · resolve_argocd_conflict()   │
+                          │  · resolve_configpolicy_       │
+                          │      conflict()                │
+                          │  · fetch_object_from_cluster() │
+                          │  · ... (any registered tool)   │
+                          │                                │
+                          │  returns final_output          │
+                          └────────────────────────────────┘
 ```
 
 **Pod 1** stays outside OpenShell — it is a webhook receiver and owns all GitHub interaction.

@@ -12,7 +12,7 @@ spec:
       serviceAccountName: pr-analyzer
       containers:
         - name: pr-analyzer
-          image: quay.io/bjoydeep/pr-analyzer:latest
+          image: quay.io/bjoydeep/pr-analyzer:v0.4
           ports:
             - containerPort: 8080
           envFrom:
@@ -20,6 +20,12 @@ spec:
                 name: pr-analyzer-secret
             - configMapRef:
                 name: pr-analyzer-config
+          volumeMounts:
+            - name: skills
+              mountPath: /skills
+              readOnly: true
+            - name: data
+              mountPath: /data
           livenessProbe:
             httpGet:
               path: /healthz
@@ -39,6 +45,13 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: skills
+          configMap:
+            name: pr-analyzer-skills
+        - name: data
+          persistentVolumeClaim:
+            claimName: pr-analyzer-data
 ---
 apiVersion: v1
 kind: Service
