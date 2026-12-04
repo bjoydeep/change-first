@@ -130,8 +130,8 @@ in this mode (provider maintenance windows, cost control, air-gapped environment
 
 ## AI Agent Analysis
 
-- Analysis is **skill-driven** — the specific checks the agent performs are defined as pluggable skills/tools. The exact skill set will be designed iteratively.
-- The agent may also connect to **MCP servers** to pull in additional context (e.g., cluster state, policy databases).
+- Analysis is **skill-driven** — the specific checks the agent performs are defined as pluggable skills/tools. Customers can add their own skill files to extend the analysis without code changes. Multiple skills loaded conditionally based on PR type. `*`
+- The agent may also connect to **MCP servers** to pull in additional context (e.g., cluster state, policy databases). `*`
 - **SDK**: [OpenAI Agents SDK](https://github.com/openai/openai-agents-python) (open source, MIT). Chosen because:
   - Works with any OpenAI-compatible API endpoint — models can be hosted anywhere, no lock-in.
   - Native tool/function calling maps cleanly to the skills model.
@@ -144,4 +144,8 @@ in this mode (provider maintenance windows, cost control, air-gapped environment
 Currently a single pod. The natural split is two pods: one for the webhook + fixed pipeline
 (stateful, owns the DB), one for the LLM agent (stateless, ephemeral, runs under OpenShell
 governance). The seam already exists in the code — `runner.py` is the boundary. Split when
-the OpenShell credential brokering and egress policy are worth the operational cost.
+the OpenShell credential brokering and egress policy are worth the operational cost. `*`
+
+---
+
+`*` Future state — not yet implemented.
